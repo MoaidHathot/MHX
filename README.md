@@ -18,6 +18,17 @@ wrappers are unnecessary, including for MCP stdio clients:
 
 `Example.*` package IDs are placeholders; substitute the tool package you want to run.
 
+On Windows, MHX normally stops remaining descendants when the command exits.
+If a tool opens a separate window or starts a background service, use:
+
+```console
+mhx --mhx-keep-children Example.Desktop -- open
+```
+
+MHX still waits for the command. If it exits with code 0, the window or service
+can keep running. To make this the default for a profile, set `"keepChildren": true`
+in its `.mhx` file.
+
 ## Install / distribute
 
 ### Latest release (recommended)
@@ -120,7 +131,7 @@ The same publish script builds `artifacts/packages/MHX.<version>.nupkg`.
 Install from this local directory (no public feed is needed):
 
 ```powershell
-dotnet tool install --global MHX --source ./artifacts/packages --version 0.2.3
+dotnet tool install --global MHX --source ./artifacts/packages --version 0.2.4
 ```
 
 The SDK generates `mhx.exe` in `%USERPROFILE%/.dotnet/tools` (or `mhx` in

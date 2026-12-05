@@ -8,7 +8,7 @@ internal static unsafe partial class WindowsProcess
 {
     internal sealed record StandardHandles(nint Input, nint Output, nint Error);
 
-    public static int Run(LaunchPlan plan, StandardHandles? streams = null, Action? started = null, CancellationToken cancellationToken = default)
+    public static int Run(LaunchPlan plan, StandardHandles? streams = null, Action? started = null, CancellationToken cancellationToken = default, bool keepChildren = false)
     {
         string commandLine = WindowsArguments.Encode(new[] { plan.Executable }.Concat(plan.Arguments));
         if (commandLine.Length >= 32767) throw new MhxException("Windows command line exceeds its 32,767-character limit.");
@@ -17,9 +17,7 @@ internal static unsafe partial class WindowsProcess
             .Select(x => x.Key + "=" + x.Value)) + "\0\0").ToCharArray();
 
         using SafeFileHandle job = Own(CreateJobObject(0, null), "create process job");
-        JobLimits limits = default;
-        limits.Basic.LimitFlags = 0x2000; // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-        Check(SetInformationJobObject(job.DangerousGetHandle(), 9, &limits, (uint)sizeof(JobLimits)), "configure process job");
+        SetKillOnClose(job, true);
         using SafeFileHandle input = DuplicateStandard(streams?.Input ?? GetStdHandle(-10), 0x80000000);
         using SafeFileHandle output = DuplicateStandard(streams?.Output ?? GetStdHandle(-11), 0x40000000);
         using SafeFileHandle error = DuplicateStandard(streams?.Error ?? GetStdHandle(-12), 0x40000000);
@@ -59,6 +57,8 @@ internal static unsafe partial class WindowsProcess
             {
                 if (WaitForSingleObject(process.DangerousGetHandle(), uint.MaxValue) != 0) throw Failure("wait for target");
                 Check(GetExitCodeProcess(process.DangerousGetHandle(), out uint exitCode), "read target exit code");
+                // Keep supervising the whole tree until a successful handoff.
+                if (keepChildren && exitCode == 0) SetKillOnClose(job, false);
                 return unchecked((int)exitCode);
             }
             finally { Console.CancelKeyPress -= handler; }
@@ -68,6 +68,13 @@ internal static unsafe partial class WindowsProcess
             if (initialized) DeleteProcThreadAttributeList(attributes);
             NativeMemory.Free((void*)attributes);
         }
+    }
+
+    private static void SetKillOnClose(SafeFileHandle job, bool enabled)
+    {
+        JobLimits limits = default;
+        limits.Basic.LimitFlags = enabled ? 0x2000u : 0u; // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        Check(SetInformationJobObject(job.DangerousGetHandle(), 9, &limits, (uint)sizeof(JobLimits)), "configure process job");
     }
 
     private static SafeFileHandle DuplicateStandard(nint handle, uint access)

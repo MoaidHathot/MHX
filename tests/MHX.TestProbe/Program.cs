@@ -19,12 +19,17 @@ if (args is ["--list-sdks"] && Environment.GetEnvironmentVariable("PROBE_SDK_LIS
     Console.WriteLine(sdkList);
     return 0;
 }
-if (args is ["hold"]) { await Task.Delay(Timeout.Infinite); return 0; }
+if (args is ["wait-for-file", string path])
+{
+    while (!File.Exists(path)) await Task.Delay(20);
+    return 37;
+}
 int? descendant = null;
-if (args is ["tree"])
+if (args is ["tree", string releaseFile])
 {
     ProcessStartInfo start = new(Environment.ProcessPath!) { UseShellExecute = false };
-    start.ArgumentList.Add("hold");
+    start.ArgumentList.Add("wait-for-file");
+    start.ArgumentList.Add(releaseFile);
     descendant = Process.Start(start)!.Id;
 }
 Console.Error.WriteLine(JsonSerializer.Serialize(new

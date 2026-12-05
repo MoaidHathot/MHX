@@ -12,6 +12,7 @@ public sealed class ConfigurationTests
     [InlineData("{\"command\":\"a\",\"unknown\":true}")]
     [InlineData("{\"command\":\"a\",\"version\":2}")]
     [InlineData("{\"command\":\"a\",\"arguments\":[null]}")]
+    [InlineData("{\"command\":\"a\",\"keepChildren\":\"true\"}")]
     [InlineData("{\"command\":\"a\",\"arguments\":[\"\\u0000\"]}")]
     [InlineData("{\"command\":\"a\",\"environment\":{\"a=b\":\"x\"}}")]
     [InlineData("{\"command\":\"a\",\"sources\":[\"https://example.test\"]}")]
@@ -30,6 +31,7 @@ public sealed class ConfigurationTests
         Assert.Equal("dotnet-tool", profile.Kind);
         Assert.Equal(1, profile.Version);
         Assert.True(profile.InheritEnvironment);
+        Assert.False(profile.KeepChildren);
         Assert.Empty(profile.Arguments);
         Assert.Empty(profile.Environment);
     }

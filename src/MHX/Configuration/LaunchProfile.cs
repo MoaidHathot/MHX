@@ -12,6 +12,7 @@ internal sealed class LaunchProfile
     public string Kind { get; set; } = "command";
     public string? Command { get; set; }
     public string[] Arguments { get; set; } = [];
+    public bool KeepChildren { get; set; }
     public string? WorkingDirectory { get; set; }
     public bool InheritEnvironment { get; set; } = true;
     public Dictionary<string, string?> Environment { get; set; } = [];

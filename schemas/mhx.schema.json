@@ -10,6 +10,7 @@
     "kind": { "enum": ["command", "dotnet-tool"], "default": "command" },
     "command": { "type": "string", "minLength": 1 },
     "arguments": { "type": "array", "maxItems": 4096, "items": { "type": "string" } },
+    "keepChildren": { "type": "boolean", "default": false },
     "workingDirectory": { "type": "string", "minLength": 1 },
     "inheritEnvironment": { "type": "boolean", "default": true },
     "environment": { "type": "object", "additionalProperties": { "type": ["string", "null"] } },

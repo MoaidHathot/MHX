@@ -25,7 +25,8 @@ its alias name on every OS; copy the single-file executable for named launchers.
 `--mhx-help` and `--mhx-version` are reserved standalone management invocations.
 `mhx update [--check]` and `--mhx-update [--check]` manage MHX's own release.
 An ordinary `update` on a renamed alias is still forwarded to that alias's target.
-`--mhx-config` and `--mhx-profile` are recognized only as the first argument.
+Launches accept `--mhx-keep-children` as the first argument. `--mhx-config` and
+`--mhx-profile` are recognized at the start, after that optional flag.
 Everything following the selected profile/name is passed to the target.
 `mhx` and `mhx --help` show help when no configuration has been selected.
 
@@ -38,6 +39,7 @@ Everything following the selected profile/name is passed to the target.
 | `kind` | `command` | `command` or `dotnet-tool`. |
 | `command` | required for `command` | Executable name or path. |
 | `arguments` | `[]` | Array of fixed arguments, before the caller's argv. |
+| `keepChildren` | `false` | On Windows, let background processes continue after the command exits with code 0. Same as `--mhx-keep-children`. |
 | `workingDirectory` | caller's directory | Explicit target directory. |
 | `inheritEnvironment` | `true` | Set false for an explicit environment allowlist. |
 | `environment` | `{}` | Child-only overrides. `null` removes a variable. |
@@ -107,13 +109,16 @@ Use `.mhx` for environment removal/allowlisting and the .NET-tool backend.
 
 - stdin, stdout, and stderr go directly to the target; successful launches are silent.
 - Caller argv, empty strings, Unicode, and exit codes are preserved.
-- On Windows, the child joins a kill-on-close job **during creation**. Ordinary
-  descendants stay in that job. Killing MHX or finishing the direct child closes
-  the job and terminates remaining descendants. Intentional background daemons
-  therefore require a separate launch arrangement.
+- On Windows, the child joins a kill-on-close job **during creation**. By default,
+  killing MHX or finishing the direct child terminates the remaining descendants.
+  With `--mhx-keep-children` or `"keepChildren": true`, MHX waits for the direct child and lets its descendants
+  continue if it exits with code 0. A nonzero exit or killing MHX before that handoff
+  still cleans up the tree. Background processes must release inherited pipes if
+  their caller needs EOF.
 - Console control events reach the Windows child; MHX waits for its exit.
 - On Unix, `execve` replaces MHX with the target, preserving its PID and stdio.
-  Descendant lifecycle follows the target and the caller's normal process-group policy.
+  Descendant lifecycle follows the target and the caller's normal process-group policy;
+  the flag and profile setting have no effect there.
 - Launch/configuration failures go to stderr, normally with exit code 1;
   missing executables use 127, Unix exec failures 126, missing option values 2.
   Target exit codes are passed through, including full 32-bit Windows statuses.

@@ -22,6 +22,8 @@ internal static class Program
                 return 0;
             }
             if (args is ["--mhx-help"]) return Help();
+            bool keepChildren = args is ["--mhx-keep-children", ..];
+            if (keepChildren) args = args[1..];
             string? file = null, name = null;
             int offset = 0;
             if (args.Length != 0 && args[0] is "--mhx-config" or "--mhx-profile")
@@ -37,7 +39,9 @@ internal static class Program
             if (configuration is null && (remaining.Length == 0 || remaining is ["--help"] or ["-h"])) return Help();
             LaunchProfile profile = configuration is null ? LaunchProfile.DefaultDotnetTool() : ProfileReader.Read(configuration);
             LaunchPlan plan = PlanBuilder.Build(profile, configuration, launcher, remaining, environment);
-            return OperatingSystem.IsWindows() ? WindowsProcess.Run(plan) : UnixProcess.Run(plan);
+            return OperatingSystem.IsWindows()
+                ? WindowsProcess.Run(plan, keepChildren: keepChildren || profile.KeepChildren)
+                : UnixProcess.Run(plan);
         }
         catch (MhxException error) { Console.Error.WriteLine("mhx: " + error.Message); return error.ExitCode; }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or Win32Exception or NotSupportedException)
@@ -57,9 +61,9 @@ internal static class Program
         Console.WriteLine("""
             MHX - configurable command launcher
 
-            mhx Package[@Version] -- tool-arguments
-            mhx --mhx-config path/to/profile.mhx [arguments...]
-            mhx --mhx-profile name [arguments...]
+            mhx [--mhx-keep-children] Package[@Version] -- tool-arguments
+            mhx [--mhx-keep-children] --mhx-config path/to/profile.mhx [arguments...]
+            mhx [--mhx-keep-children] --mhx-profile name [arguments...]
             mhx update [--check]
             mhx --mhx-help
             mhx --mhx-version
@@ -68,6 +72,8 @@ internal static class Program
             installed SDK (11+). Paired .mhx/.shim files configure generic commands.
             MHX_HOME selects a directory of named profiles; MHX_CONFIG selects a file.
             No configuration is automatically loaded from the working directory.
+            On Windows, --mhx-keep-children or "keepChildren": true in a .mhx profile
+            lets background processes continue after the launched command exits with code 0.
             """);
         return 0;
     }

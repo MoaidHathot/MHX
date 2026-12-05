@@ -14,7 +14,7 @@ public sealed class ProcessTests
     {
         using TestFiles files = new();
         string config = files.Profile(new { command = TestFiles.Probe, arguments = new[] { "prefix", "" } });
-        List<string> args = ["", "two words", "雪é", "a\"b", "tail\\", "--", "--%", "%PATH%", "${env:SECRET}", "a&b|c>file", "$(exit)"];
+        List<string> args = ["--mhx-keep-children", "", "two words", "雪é", "a\"b", "tail\\", "--", "--%", "%PATH%", "${env:SECRET}", "a&b|c>file", "$(exit)"];
         Random random = new(2048);
         const string alphabet = "abc XYZ\t\n\\\"&|<>%^!雪";
         for (int i = 0; i < 80; i++) args.Add(new string(Enumerable.Range(0, random.Next(1, 25)).Select(_ => alphabet[random.Next(alphabet.Length)]).ToArray()));
@@ -310,12 +310,20 @@ public sealed class ProcessTests
         Assert.Equal(37, result.Exit);
     }
 
-    [Fact(SkipUnless = nameof(WindowsOnly), Skip = "Windows job objects")]
-    public async Task KillingLauncherTerminatesChildAndGrandchild()
+    [Theory(SkipUnless = nameof(WindowsOnly), Skip = "Windows job objects")]
+    [InlineData(false, false, null)] // Kill MHX while the target is still running.
+    [InlineData(true, false, null)]
+    [InlineData(false, false, 0)]
+    [InlineData(true, false, 0)]
+    [InlineData(false, true, 0)]
+    [InlineData(true, false, 23)]
+    public async Task WindowsKeepsDescendantsOnlyAfterOptedInSuccessfulExit(bool cliOptIn, bool profileOptIn, int? targetExit)
     {
         using TestFiles files = new();
-        string config = files.Profile(new { command = TestFiles.Probe, arguments = new[] { "tree" } });
-        using Process launcher = files.Start(["--mhx-config", config]);
+        string releaseFile = Path.Combine(files.Directory, "release-grandchild");
+        string config = files.Profile(new { command = TestFiles.Probe, arguments = new[] { "tree", releaseFile }, keepChildren = profileOptIn }, "profiles/mhx.mhx");
+        string[] options = cliOptIn ? ["--mhx-keep-children", "--mhx-config", config] : [];
+        using Process launcher = files.Start(options, new() { ["PROBE_EXIT"] = targetExit?.ToString() });
         Process? child = null, grandchild = null;
         try
         {
@@ -323,10 +331,15 @@ public sealed class ProcessTests
             using JsonDocument report = JsonDocument.Parse(line!);
             child = Process.GetProcessById(report.RootElement.GetProperty("pid").GetInt32());
             grandchild = Process.GetProcessById(report.RootElement.GetProperty("descendant").GetInt32());
-            launcher.Kill(entireProcessTree: false);
+            if (targetExit.HasValue) launcher.StandardInput.Close();
+            else launcher.Kill(entireProcessTree: false);
             await launcher.WaitForExitAsync(Token).WaitAsync(TimeSpan.FromSeconds(10), Token);
+            if (targetExit is int code) Assert.Equal(code, launcher.ExitCode);
             await child.WaitForExitAsync(Token).WaitAsync(TimeSpan.FromSeconds(10), Token);
+            bool shouldSurvive = (cliOptIn || profileOptIn) && targetExit == 0;
+            if (shouldSurvive) File.WriteAllText(releaseFile, "");
             await grandchild.WaitForExitAsync(Token).WaitAsync(TimeSpan.FromSeconds(10), Token);
+            if (shouldSurvive) Assert.Equal(37, grandchild.ExitCode); // Observed the signal after MHX exited.
         }
         finally
         {
