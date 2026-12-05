@@ -14,11 +14,12 @@ $utf8 = [Text.UTF8Encoding]::new($false)
 $oldProcess = $null
 $helper = $null
 $saved = @{}
-foreach ($name in @('DOTNET_CLI_HOME', 'NUGET_PACKAGES', 'NUGET_HTTP_CACHE_PATH', 'DOTNET_CLI_TELEMETRY_OPTOUT', 'DOTNET_NOLOGO', 'MHX_HOME', 'XDG_CONFIG_HOME')) {
+foreach ($name in @('DOTNET_CLI_HOME', 'DOTNET_ADD_GLOBAL_TOOLS_TO_PATH', 'NUGET_PACKAGES', 'NUGET_HTTP_CACHE_PATH', 'DOTNET_CLI_TELEMETRY_OPTOUT', 'DOTNET_NOLOGO', 'MHX_HOME', 'XDG_CONFIG_HOME')) {
     $saved[$name] = [Environment]::GetEnvironmentVariable($name)
 }
 try {
     $env:DOTNET_CLI_HOME = Join-Path $temporary 'sdk'
+    $env:DOTNET_ADD_GLOBAL_TOOLS_TO_PATH = '0'
     $env:NUGET_PACKAGES = Join-Path $temporary 'packages'
     $env:NUGET_HTTP_CACHE_PATH = Join-Path $temporary 'http'
     $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
@@ -142,6 +143,9 @@ try {
     foreach ($process in @($oldProcess, $helper)) {
         if ($process) { if (-not $process.HasExited) { $process.Kill($true); $process.WaitForExit() }; $process.Dispose() }
     }
-    foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+    foreach ($name in $saved.Keys) {
+        # Preserve the difference between an unset variable and an empty one.
+        [Environment]::SetEnvironmentVariable($name, ($saved[$name] ?? [NullString]::Value))
+    }
     Remove-Item -LiteralPath $temporary -Recurse -Force
 }

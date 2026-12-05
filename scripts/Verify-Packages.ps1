@@ -82,6 +82,7 @@ try {
     $environment = @{
         MHX_HOME = $profiles
         DOTNET_CLI_HOME = (Join-Path $temporary 'sdk-home')
+        DOTNET_ADD_GLOBAL_TOOLS_TO_PATH = '0'
         NUGET_PACKAGES = (Join-Path $temporary 'packages')
         NUGET_HTTP_CACHE_PATH = (Join-Path $temporary 'http-cache')
         NUGET_PLUGINS_CACHE_PATH = (Join-Path $temporary 'plugin-cache')
