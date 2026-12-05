@@ -62,6 +62,7 @@ update requests.
 ```powershell
 mhx update --check
 mhx update
+mhx update --status
 ```
 
 Updates are explicit. Ordinary `mhx Package -- arguments` invocations make no
@@ -81,6 +82,8 @@ cannot remove the currently loaded package, so MHX hands the update to a staged
 helper after exiting. Exit 0 at handoff means **scheduled**, and the helper
 prints the final outcome and writes the displayed `status.json`. Close other
 instances of that .NET-tool installation if the SDK reports files in use.
+`mhx update --status` prints the last recorded state for this installation as
+JSON, without contacting GitHub. `--check` does not change that state.
 Local-manifest and ephemeral `dnx` installations should use their SDK update
 commands rather than changing another installation.
 
@@ -131,7 +134,7 @@ The same publish script builds `artifacts/packages/MHX.<version>.nupkg`.
 Install from this local directory (no public feed is needed):
 
 ```powershell
-dotnet tool install --global MHX --source ./artifacts/packages --version 0.2.4
+dotnet tool install --global MHX --source ./artifacts/packages --version 0.3.0
 ```
 
 The SDK generates `mhx.exe` in `%USERPROFILE%/.dotnet/tools` (or `mhx` in
@@ -202,6 +205,36 @@ A generic executable profile:
 Configured arguments are prepended to the caller's arguments. Caller arguments
 are always literal: MHX never expands or evaluates them. An explicitly configured
 interpreter can, of course, apply its own argument/language rules.
+
+### Inspect a profile or export it to an MCP client
+
+```console
+mhx --mhx-validate ./examples
+mhx --mhx-explain --mhx-profile example-tool --help
+mhx --mhx-export-mcp opencode --mhx-config ./examples/docs-server.mhx
+```
+
+Validation checks a file or directory without needing the target tools installed.
+Explain shows which profile, executable, and SDK resolve in the current environment,
+stopping before target execution. Export prints client-ready JSON with absolute
+launcher and profile paths. Choose `claude`, `vscode` (editor `mcp.json`), or
+`opencode` (V2); put any server arguments in the profile.
+
+### Give a profile its own command
+
+With `git-status.mhx` in your profile home and the standalone `mhx` on PATH:
+
+```console
+mhx --mhx-alias add git-status
+git-status --short
+mhx update
+mhx --mhx-alias sync --dry-run
+mhx --mhx-alias sync
+```
+
+`add` creates a named executable beside `mhx`. Sync refreshes those copies from
+the local launcher. Editing a profile takes effect on the next launch without a
+sync. Existing unrelated executables are never adopted.
 
 See [configuration reference](docs/configuration.md), [examples](examples),
 [security and privacy](SECURITY.md), and [design/research notes](docs/design.md).

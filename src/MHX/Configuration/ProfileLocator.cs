@@ -38,19 +38,34 @@ internal static class ProfileLocator
     }
 
     public static string? Locate(LauncherLocation launcher, string? explicitFile, string? profileName,
-        IReadOnlyDictionary<string, string> environment)
+        IReadOnlyDictionary<string, string> environment, TextWriter? explanation = null)
     {
-        if (explicitFile is not null) return RequireExisting(Path.GetFullPath(explicitFile));
+        if (explicitFile is not null)
+        {
+            explanation?.WriteLine("Selection: explicit file (--mhx-config)");
+            return RequireExisting(Path.GetFullPath(explicitFile), explanation);
+        }
         if (profileName is not null)
         {
+            explanation?.WriteLine("Selection: named profile (--mhx-profile)");
             ValidateName(profileName);
-            return FindPair(Home(environment), profileName) ?? throw new MhxException("Named MHX profile was not found.");
+            return FindPair(Home(environment), profileName, explanation) ?? throw new MhxException("Named MHX profile was not found.");
         }
         if (environment.TryGetValue("MHX_CONFIG", out string? configured))
-            return RequireExisting(RequireAbsolute(configured, "MHX_CONFIG"));
-        string? sidecar = FindPair(launcher.Directory, launcher.Name);
+        {
+            explanation?.WriteLine("Selection: MHX_CONFIG override");
+            return RequireExisting(RequireAbsolute(configured, "MHX_CONFIG"), explanation);
+        }
+        return LocateByLauncherName(launcher, environment, explanation);
+    }
+
+    internal static string? LocateByLauncherName(LauncherLocation launcher, IReadOnlyDictionary<string, string> environment, TextWriter? explanation = null)
+    {
+        explanation?.WriteLine("Selection: executable sidecar");
+        string? sidecar = FindPair(launcher.Directory, launcher.Name, explanation);
         if (sidecar is not null) return sidecar;
-        string? userProfile = FindPair(Home(environment), launcher.Name);
+        explanation?.WriteLine("Selection: profile home");
+        string? userProfile = FindPair(Home(environment), launcher.Name, explanation);
         if (userProfile is not null) return userProfile;
         if (!launcher.Name.Equals("mhx", StringComparison.OrdinalIgnoreCase))
             throw new MhxException("This named launcher requires a matching .mhx or .shim profile.");
@@ -64,8 +79,9 @@ internal static class ProfileLocator
             throw new MhxException("Profile names may contain ASCII letters, numbers, '.', '-', and '_', and must start with a letter, number, or '_'.");
     }
 
-    private static string? FindPair(string directory, string name)
+    internal static string? FindPair(string directory, string name, TextWriter? explanation = null)
     {
+        explanation?.WriteLine($"  Looking for {name}.mhx or {name}.shim in {directory}");
         string mhx = Path.Combine(directory, name + ".mhx");
         string shim = Path.Combine(directory, name + ".shim");
         bool hasMhx = Exists(mhx);
@@ -93,5 +109,9 @@ internal static class ProfileLocator
         // Access failures must not silently fall back to another profile.
     }
 
-    private static string RequireExisting(string path) => Exists(path) ? path : throw new MhxException("The selected MHX configuration file does not exist.");
+    private static string RequireExisting(string path, TextWriter? explanation)
+    {
+        explanation?.WriteLine($"  Checking {path}");
+        return Exists(path) ? path : throw new MhxException("The selected MHX configuration file does not exist.");
+    }
 }

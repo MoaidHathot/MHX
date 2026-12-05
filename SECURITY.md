@@ -43,6 +43,12 @@ remain in memory, and are attached only to GitHub API requests. They are not
 forwarded to asset CDN hosts or to the .NET-tool update helper. Installation
 state contains versions/hashes, recovery paths, and update status, not secrets.
 
+Explicit `--mhx-explain` output includes local launcher/profile/executable
+paths and the selected SDK version. It does not print argument lists, NuGet
+source URLs, or environment values. Static validation and MCP export never
+start the configured executable. Exported JSON refers to the local profile
+by path instead of copying its settings or credentials.
+
 The .NET backend defaults to disabling SDK telemetry in the child environment
 when the caller has not explicitly set `DOTNET_CLI_TELEMETRY_OPTOUT`. No global
 environment or NuGet settings are changed by ordinary execution.

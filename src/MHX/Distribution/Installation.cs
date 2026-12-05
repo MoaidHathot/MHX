@@ -16,9 +16,9 @@ internal static class Installation
     public static string DefaultBin => Path.Combine(StateRoot, "bin");
     public static string ExecutableName => OperatingSystem.IsWindows() ? "mhx.exe" : "mhx";
 
-    public static string NewPrivateDirectory()
+    public static string NewPrivateDirectory(Guid? operationId = null)
     {
-        string directory = Path.Combine(StateRoot, "updates", Guid.NewGuid().ToString("N"));
+        string directory = Path.Combine(StateRoot, "updates", (operationId ?? Guid.NewGuid()).ToString("N"));
         if (OperatingSystem.IsWindows()) Directory.CreateDirectory(directory);
         else Directory.CreateDirectory(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         return directory;

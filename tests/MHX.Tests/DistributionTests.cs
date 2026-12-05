@@ -196,7 +196,7 @@ public sealed class DistributionTests
         using TestFiles files = new();
         string package = files.Write("precious.nupkg", "keep");
         string request = files.Write("request.json", "{}");
-        Assert.Throws<MhxException>(() => ToolUpdateHelper.Run(request));
+        Assert.Throws<MhxException>(() => ToolUpdateHelper.Run(request, files.Directory));
         Assert.Equal("keep", File.ReadAllText(package));
         Assert.True(File.Exists(request));
     }

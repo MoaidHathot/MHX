@@ -18,8 +18,10 @@ internal static class PlanBuilder
     }
 
     public static LaunchPlan Build(LaunchProfile profile, string? configPath, LauncherLocation launcher,
-        string[] callerArguments, Dictionary<string, string> inherited)
+        string[] callerArguments, Dictionary<string, string> inherited, TextWriter? explanation = null)
     {
+        explanation?.WriteLine($"Backend: {profile.Kind}");
+        explanation?.WriteLine("Resolving child environment and working directory");
         string cwd = Directory.GetCurrentDirectory();
         string baseDirectory = configPath is null ? launcher.Directory : Path.GetDirectoryName(configPath)!;
         Expansion expansion = new(baseDirectory, launcher.Directory, cwd,
@@ -41,16 +43,27 @@ internal static class PlanBuilder
         string workingDirectory = profile.WorkingDirectory is null ? cwd :
             Path.GetFullPath(expansion.Expand(profile.WorkingDirectory), baseDirectory);
         if (!Directory.Exists(workingDirectory)) throw new MhxException("Configured working directory does not exist.");
+        explanation?.WriteLine($"Working directory: {(profile.WorkingDirectory is null ? "inherited from caller" : "set by profile")}");
+        explanation?.WriteLine("Resolving arguments");
         foreach (string argument in callerArguments) ProfileReader.ValidateText(argument, "Arguments", true);
         List<string> arguments = [.. profile.Arguments.Select(expansion.Expand), .. callerArguments];
-        string executable;
+        string command = profile.Kind == "dotnet-tool" ? profile.Dotnet ?? "dotnet" : profile.Command!;
+        explanation?.WriteLine("Looking up executable");
+        string executable = ExecutableResolver.Resolve(expansion.Expand(command), baseDirectory, environment);
+        RejectSelf(executable, launcher);
+        if (explanation is not null)
+        {
+            bool privatePath = command.Contains("${env:", StringComparison.Ordinal) || profile.Environment.Any(pair =>
+                EnvironmentComparer.Equals(pair.Key, "PATH") && pair.Value?.Contains("${env:", StringComparison.Ordinal) == true);
+            explanation.WriteLine($"Executable: {(privatePath ? "(resolved; environment-derived path omitted)" : executable)}");
+        }
         if (profile.Kind == "dotnet-tool")
         {
             environment.TryAdd("DOTNET_NOLOGO", "1");
             environment.TryAdd("DOTNET_CLI_TELEMETRY_OPTOUT", "1");
-            executable = ExecutableResolver.Resolve(expansion.Expand(profile.Dotnet ?? "dotnet"), baseDirectory, environment);
-            RejectSelf(executable, launcher);
+            explanation?.WriteLine("Discovering installed .NET SDKs");
             string sdk = DotnetSdk.Find(executable, environment);
+            explanation?.WriteLine($"Selected SDK: {Path.GetFileName(Path.GetDirectoryName(sdk))}");
             List<string> prefix = ["exec", sdk, "tool", "exec"];
             // SDK informational messages can otherwise precede MCP JSON on
             // stdout (notably signature-verification notices on macOS).
@@ -74,9 +87,6 @@ internal static class PlanBuilder
                 }
             arguments.InsertRange(0, prefix);
         }
-        else executable = ExecutableResolver.Resolve(expansion.Expand(profile.Command!), baseDirectory, environment);
-
-        RejectSelf(executable, launcher);
         return new(executable, [.. arguments], workingDirectory, environment);
     }
 

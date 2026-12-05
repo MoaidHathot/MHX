@@ -38,7 +38,6 @@ internal sealed class ToolUpdateRequest
 {
     public int ParentId { get; set; }
     public long ParentStartTicks { get; set; }
-    public string InstallDirectory { get; set; } = "";
     public string Version { get; set; } = "";
     public string Sha256 { get; set; } = "";
     public string Dotnet { get; set; } = "";
@@ -60,12 +59,30 @@ internal sealed class NativeInstallState
     public string Sha256 { get; set; } = "";
 }
 
+internal sealed class AliasRecord
+{
+    public required NativeInstallState Image { get; set; }
+    // Valid only across an interrupted replacement: either image may be on disk.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public NativeInstallState? Previous { get; set; }
+}
+
+internal sealed class UpdateReceipt
+{
+    public required string State { get; init; }
+    public int? ExitCode { get; init; }
+    public Guid? OperationId { get; init; }
+    public string? Version { get; init; }
+}
+
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, GenerationMode = JsonSourceGenerationMode.Metadata)]
 [JsonSerializable(typeof(GitHubRelease))]
 [JsonSerializable(typeof(ReleaseManifest))]
 [JsonSerializable(typeof(ToolUpdateRequest))]
 [JsonSerializable(typeof(RecoveryRecord))]
 [JsonSerializable(typeof(NativeInstallState))]
+[JsonSerializable(typeof(AliasRecord))]
+[JsonSerializable(typeof(UpdateReceipt))]
 internal partial class ReleaseJsonContext : JsonSerializerContext;
 
 internal static class AppInfo

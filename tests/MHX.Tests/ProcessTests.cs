@@ -238,15 +238,64 @@ public sealed class ProcessTests
         Assert.DoesNotContain("private-sdk-diagnostic", result.Error);
     }
 
-    [Fact(SkipUnless = nameof(WindowsOnly), Skip = "Windows bounded SDK capture")]
-    public async Task SdkDiscoveryOutputIsBounded()
+    [Theory]
+    [InlineData("flood")]
+    [InlineData("flood-error")]
+    public async Task SdkDiscoveryOutputIsBounded(string mode)
     {
         using TestFiles files = new();
         string config = files.Profile(new { kind = "dotnet-tool", dotnet = TestFiles.Probe });
-        var result = await files.Run(["--mhx-config", config, "Package"], new() { ["PROBE_SDK_MODE"] = "flood" });
+        var result = await files.Run(["--mhx-config", config, "Package"], new() { ["PROBE_SDK_MODE"] = mode });
         Assert.Equal(1, result.Exit);
         Assert.Empty(result.Output);
         Assert.Contains("output limit", result.Error);
+    }
+
+    [Fact]
+    public async Task DiscoveryDeadlineIncludesPipeReadsAfterProcessExit()
+    {
+        using TestFiles files = new();
+        var environment = Execution.PlanBuilder.ReadEnvironment();
+        string release = Path.Combine(files.Directory, "release"), pid = Path.Combine(files.Directory, "writer.pid");
+        environment["PROBE_SDK_MODE"] = "leave-pipes-open";
+        environment["PROBE_RELEASE_FILE"] = release;
+        environment["PROBE_PID_FILE"] = pid;
+        try
+        {
+            Task<string> discovery = Execution.DotnetSdk.UnixSdkList(TestFiles.Probe, environment, TimeSpan.FromSeconds(5));
+            var error = await Assert.ThrowsAsync<MhxException>(() => discovery.WaitAsync(TimeSpan.FromSeconds(10), Token));
+            Assert.Contains("timed out", error.Message);
+            Assert.True(File.Exists(pid)); // Discovery host exited; its descendant inherited the pipe writers.
+        }
+        finally
+        {
+            if (File.Exists(pid))
+            {
+                using Process writer = Process.GetProcessById(int.Parse(File.ReadAllText(pid)));
+                File.WriteAllText(release, "");
+                await writer.WaitForExitAsync(Token).WaitAsync(TimeSpan.FromSeconds(10), Token);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task UnixCaptureKillsLiveDiscoveryHostOnStderrLimit()
+    {
+        using TestFiles files = new();
+        var environment = Execution.PlanBuilder.ReadEnvironment();
+        string pid = Path.Combine(files.Directory, "host.pid");
+        environment["PROBE_SDK_MODE"] = "over-limit-and-wait";
+        environment["PROBE_PID_FILE"] = pid;
+        // Exercise the BCL process path directly, including on Windows. A long
+        // discovery deadline distinguishes the output cap from an ordinary timeout.
+        Task<string> discovery = Execution.DotnetSdk.UnixSdkList(TestFiles.Probe, environment, TimeSpan.FromSeconds(30));
+        var error = await Assert.ThrowsAsync<MhxException>(() => discovery.WaitAsync(TimeSpan.FromSeconds(10), Token));
+        Assert.Contains("output limit", error.Message);
+        int hostId = int.Parse(File.ReadAllText(pid));
+        Process host;
+        try { host = Process.GetProcessById(hostId); }
+        catch (ArgumentException) { return; } // Already reaped before opening its PID.
+        using (host) await host.WaitForExitAsync(Token).WaitAsync(TimeSpan.FromSeconds(5), Token);
     }
 
     [Fact(SkipUnless = nameof(WindowsOnly), Skip = "Windows job objects")]

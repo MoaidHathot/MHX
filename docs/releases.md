@@ -65,6 +65,7 @@ Keep the bootstrap script in your reviewed dotfiles or download it from a releas
 ```console
 mhx update --check
 mhx update
+mhx update --status
 recall-mcp --mhx-update
 ```
 
@@ -96,6 +97,32 @@ Other running instances may still block the SDK's uninstall; close them and retr
 Helper/status files live in the private per-user MHX `updates` directory and may
 be removed after the update has finished. Tokens are removed from the helper/SDK
 environment and are not written into the request or status files.
+
+### Read the last update result
+
+`mhx update --status` (or `alias --mhx-update --status`) is an offline, read-only
+query scoped to that executable. It prints JSON to stdout. Exit 0 means the
+query succeeded; scripts should inspect `state` and `exitCode` for the **update**
+outcome. For example, in PowerShell:
+
+```powershell
+$update = mhx update --status | ConvertFrom-Json
+if ($update.state -eq 'failed') { throw "MHX update exited with $($update.exitCode)" }
+```
+
+`none` means no recorded update (including updates performed by pre-0.3 versions), `running` means the update started, `scheduled`
+means a .NET-tool handoff is pending, `completed` has exit code 0 (including
+already up to date), and `failed` has a nonzero exit code. These are last-known
+states, not a liveness check if a process was forcibly terminated. `version` is
+the selected version when known; `operationId` identifies the attempt. Checking
+for an available release with `--check` does not overwrite the result.
+
+`<executable>.update-status.json` identifies the latest attempt. A helper writes
+an operation-specific `<executable>.update-<id>.json` result alongside it, so a
+late helper cannot complete a newer attempt and cleaning the helper's staging
+directory does not discard its result. The next update retires the old result.
+Managed aliases can also update individually; sync refuses to downgrade one
+that is ahead of the canonical launcher.
 
 ## Publishing a release
 

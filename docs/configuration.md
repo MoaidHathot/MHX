@@ -23,12 +23,66 @@ fail rather than falling back to defaults. A symlink does not necessarily keep
 its alias name on every OS; copy the single-file executable for named launchers.
 
 `--mhx-help` and `--mhx-version` are reserved standalone management invocations.
-`mhx update [--check]` and `--mhx-update [--check]` manage MHX's own release.
+`mhx update [--check | --status]` and `--mhx-update [--check | --status]` manage MHX's own release.
 An ordinary `update` on a renamed alias is still forwarded to that alias's target.
 Launches accept `--mhx-keep-children` as the first argument. `--mhx-config` and
 `--mhx-profile` are recognized at the start, after that optional flag.
 Everything following the selected profile/name is passed to the target.
 `mhx` and `mhx --help` show help when no configuration has been selected.
+
+## Inspect and share profiles
+
+Management options go **first**. For example, `docs-server --mhx-explain`
+explains a named launcher, while `mhx --mhx-profile docs-server --mhx-explain`
+passes the literal argument `--mhx-explain` to the server.
+
+- **`mhx --mhx-explain [launch options and arguments]`** traces the normal
+  selection and plan-building steps to stdout. It shows the selected file or
+  built-in default, backend, resolved executable and, for `dotnet-tool`, the SDK
+  version. It still runs the configured .NET host with `--list-sdks`; it does not
+  restore packages or start the target. A failed lookup leaves the partial trace
+  on stdout and the normal error/exit code on stderr/process exit. It doesn't
+  dump argv, environment variables, or sources. An executable path built from
+  an explicit environment substitution is omitted.
+- **`mhx --mhx-validate <file-or-directory>`** runs the real JSON/`.shim` parser
+  and checks placeholder syntax, without expanding variables, looking up tools,
+  probing SDKs, or fetching schemas. Directory mode checks the immediate `.mhx`
+  and `.shim` files and reports conflicting pairs. Diagnostics go to stderr;
+  malformed JSON includes `file:line:column` (one-based UTF-8 byte columns).
+  Invalid input, an empty directory, or an unreadable profile returns nonzero.
+- **`mhx --mhx-export-mcp <format> [--mhx-profile name | --mhx-config file]`**
+  statically checks the selected profile and writes a JSON document to stdout.
+  Merge the named entry into the client's existing configuration. The entry
+  invokes the absolute launcher with `--mhx-config` and the absolute file path,
+  so `PATH`, `MHX_CONFIG`, and `MHX_HOME` do not determine which launcher or
+  profile the client uses. The target still needs its own dependencies and any
+  environment variables referenced by the profile. Export requires a file-backed
+  profile; configured arguments and environment values stay in that file.
+
+| Export format | Configuration shape |
+|---|---|
+| [`claude`](https://modelcontextprotocol.io/docs/develop/connect-local-servers) | Claude Desktop `mcpServers`, with `command` and `args` |
+| [`vscode`](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) | Editor-managed `.vscode/mcp.json` or profile `mcp.json`: `servers`, `type: "stdio"`, `command`, `args` |
+| [`opencode`](https://opencode.ai/v2/docs/mcp-servers) | OpenCode V2 `mcp.servers`, `type: "local"`, combined `command` array |
+
+## Managed aliases
+
+Run `mhx --mhx-alias add <name>` from the canonical standalone executable. MHX
+checks for a matching sidecar or home profile and creates `<name>.exe` (Windows)
+or `<name>` (Unix) in the same bin directory. `.NET tool` apphosts are owned by
+the SDK; use `--mhx-profile` with that distribution. Alias names follow the
+profile-name rules, with `mhx`, Windows device names, trailing dots, and
+executable/profile/JSON extensions reserved. The alias uses normal selection
+on every invocation, including an explicit `MHX_CONFIG` override.
+
+`mhx --mhx-alias sync --dry-run` lists current, stale, and missing copies without
+writing anything. `mhx --mhx-alias sync` refreshes stale copies and recreates
+missing ones. It checks every ownership record and SHA-256 before updating the
+first copy, refuses changed executables and downgrades, and stages replacements
+with the same per-directory lock and atomic swap as native updates. A manually
+copied alias is not managed, even if its bytes match MHX. To retire a managed
+alias, remove its `.mhx-alias-<executable-filename>.json` record and then its
+executable; the profile can still be used with `--mhx-profile`.
 
 ## `.mhx` JSON
 

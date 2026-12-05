@@ -45,7 +45,7 @@ internal static class AtomicInstall
         File.Delete(journal);
     }
 
-    public static void Replace(string staged, string target, string expectedHash)
+    public static void Replace(string staged, string target, string expectedHash, bool createOnly = false)
     {
         if (!ReleaseValidation.ValidHash(expectedHash)) throw new MhxException("Invalid expected download hash.");
         string directory = Path.GetDirectoryName(Path.GetFullPath(target))!;
@@ -57,9 +57,10 @@ internal static class AtomicInstall
         if (!Hash(staged).Equals(expectedHash, StringComparison.OrdinalIgnoreCase))
             throw new MhxException("Staged update failed SHA-256 verification.");
         if (!OperatingSystem.IsWindows())
-        {
             File.SetUnixFileMode(staged, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
-            File.Move(staged, target, overwrite: true);
+        if (createOnly || !OperatingSystem.IsWindows())
+        {
+            File.Move(staged, target, overwrite: !createOnly);
             return;
         }
         Recover(directory);

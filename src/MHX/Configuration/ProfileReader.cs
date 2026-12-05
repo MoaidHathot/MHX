@@ -18,7 +18,36 @@ internal static class ProfileReader
         MaxDepth = 16,
     });
 
-    public static LaunchProfile Read(string path)
+    public static LaunchProfile Read(string path, bool inspect = false)
+    {
+        try
+        {
+            LaunchProfile profile = ReadCore(path);
+            Validate(profile);
+            if (inspect)
+            {
+                Expansion.ValidateSyntax(profile.Command);
+                Expansion.ValidateSyntax(profile.WorkingDirectory);
+                Expansion.ValidateSyntax(profile.Dotnet);
+                Expansion.ValidateSyntax(profile.NugetConfig);
+                foreach (string value in profile.Arguments) Expansion.ValidateSyntax(value);
+                foreach (string value in profile.Sources ?? []) Expansion.ValidateSyntax(value);
+                foreach (string? value in profile.Environment.Values) Expansion.ValidateSyntax(value);
+            }
+            return profile;
+        }
+        catch (JsonException error)
+        {
+            string location = !inspect ? "" : error.LineNumber is long line && error.BytePositionInLine is long column
+                ? $"{path}:{line + 1}:{column + 1}: " : $"{path}: ";
+            throw new MhxException(location + "Invalid .mhx configuration: check JSON types, duplicate/unknown fields, and nesting depth.");
+        }
+        catch (MhxException error) when (inspect) { throw new MhxException($"{path}: {error.Message}", error.ExitCode); }
+        catch (Exception error) when (inspect && error is IOException or UnauthorizedAccessException)
+        { throw new MhxException($"{path}: Cannot read the selected profile."); }
+    }
+
+    private static LaunchProfile ReadCore(string path)
     {
         // Bound the actual read, including files that grow after being opened.
         using FileStream stream = new(path, FileMode.Open, FileAccess.Read, FileShare.Read);
@@ -38,23 +67,9 @@ internal static class ProfileReader
         try { text = StrictUtf8.GetString(data.GetBuffer(), 0, (int)data.Length).TrimStart('\uFEFF'); }
         catch (DecoderFallbackException) { throw new MhxException("Configuration must be valid UTF-8."); }
 
-        LaunchProfile profile;
         if (Path.GetExtension(path).Equals(".shim", StringComparison.OrdinalIgnoreCase))
-            profile = ShimReader.Parse(text);
-        else
-        {
-            try
-            {
-                profile = JsonSerializer.Deserialize(text, JsonContext.LaunchProfile)
-                    ?? throw new MhxException("Configuration must be a JSON object.");
-            }
-            catch (JsonException)
-            {
-                throw new MhxException("Invalid .mhx configuration: check JSON types, duplicate/unknown fields, and nesting depth.");
-            }
-        }
-        Validate(profile);
-        return profile;
+            return ShimReader.Parse(text);
+        return JsonSerializer.Deserialize(text, JsonContext.LaunchProfile) ?? throw new MhxException("Configuration must be a JSON object.");
     }
 
     internal static void Validate(LaunchProfile profile)

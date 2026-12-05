@@ -4,6 +4,23 @@ using System.Text.Json;
 if (args is ["--list-sdks"] && Environment.GetEnvironmentVariable("PROBE_SDK_MODE") is string mode)
 {
     if (mode == "flood") { Console.Write(new string('x', 2 * 1024 * 1024)); return 0; }
+    if (mode == "flood-error") { Console.Error.Write(new string('x', 2 * 1024 * 1024)); return 0; }
+    if (mode == "over-limit-and-wait")
+    {
+        File.WriteAllText(Environment.GetEnvironmentVariable("PROBE_PID_FILE")!, Environment.ProcessId.ToString());
+        Console.Error.Write(new string('x', 2 * 1024 * 1024));
+        await Task.Delay(TimeSpan.FromSeconds(30));
+        return 0;
+    }
+    if (mode == "leave-pipes-open")
+    {
+        ProcessStartInfo start = new(Environment.ProcessPath!) { UseShellExecute = false };
+        start.ArgumentList.Add("wait-for-file");
+        start.ArgumentList.Add(Environment.GetEnvironmentVariable("PROBE_RELEASE_FILE")!);
+        using Process child = Process.Start(start)!;
+        File.WriteAllText(Environment.GetEnvironmentVariable("PROBE_PID_FILE")!, child.Id.ToString());
+        return 0;
+    }
     if (mode == "fail") { Console.Error.WriteLine("private-sdk-diagnostic"); return 42; }
     if (mode == "hold")
     {

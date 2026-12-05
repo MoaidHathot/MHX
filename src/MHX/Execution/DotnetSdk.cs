@@ -8,6 +8,11 @@ internal static class DotnetSdk
     {
         if (OperatingSystem.IsWindows())
             return Select(WindowsCapture.SdkList(new LaunchPlan(dotnet, ["--list-sdks"], Directory.GetCurrentDirectory(), environment)));
+        return Select(UnixSdkList(dotnet, environment, SdkCapture.Deadline).GetAwaiter().GetResult());
+    }
+
+    internal static async Task<string> UnixSdkList(string dotnet, Dictionary<string, string> environment, TimeSpan limit)
+    {
         ProcessStartInfo start = new(dotnet)
         {
             UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true,
@@ -16,19 +21,26 @@ internal static class DotnetSdk
         start.ArgumentList.Add("--list-sdks");
         start.Environment.Clear();
         foreach ((string key, string value) in environment) start.Environment[key] = value;
+        using CancellationTokenSource deadline = new(limit);
         using Process process = Process.Start(start) ?? throw new MhxException("Unable to start .NET SDK discovery.");
-        process.StandardInput.Close();
-        Task<string> output = process.StandardOutput.ReadToEndAsync();
-        Task<string> errors = process.StandardError.ReadToEndAsync();
-        if (!process.WaitForExit(15000))
+        try
         {
-            process.Kill(entireProcessTree: true);
-            process.WaitForExit();
-            throw new MhxException(".NET SDK discovery timed out.");
+            process.StandardInput.Close();
+            using StreamReader stdout = process.StandardOutput, stderr = process.StandardError;
+            Task<string> output = SdkCapture.Read(stdout, deadline, retain: true);
+            Task<string> errors = SdkCapture.Read(stderr, deadline, retain: false);
+            // Process exit and pipe EOF are independent (a descendant may hold a writer).
+            await Task.WhenAll(process.WaitForExitAsync(deadline.Token), output, errors);
+            deadline.Token.ThrowIfCancellationRequested();
+            if (process.ExitCode != 0) throw new MhxException(".NET SDK discovery failed.");
+            return await output;
         }
-        Task.WaitAll(output, errors);
-        if (process.ExitCode != 0) throw new MhxException(".NET SDK discovery failed.");
-        return Select(output.Result);
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested) { throw new MhxException(SdkCapture.LimitError); }
+        finally
+        {
+            try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
+            catch (InvalidOperationException) when (process.HasExited) { }
+        }
     }
 
     internal static string Select(string listing)

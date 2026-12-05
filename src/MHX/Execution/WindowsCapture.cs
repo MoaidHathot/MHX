@@ -9,7 +9,7 @@ internal static class WindowsCapture
         using AnonymousPipeServerStream input = new(PipeDirection.Out, HandleInheritability.Inheritable);
         using AnonymousPipeServerStream output = new(PipeDirection.In, HandleInheritability.Inheritable);
         using AnonymousPipeServerStream error = new(PipeDirection.In, HandleInheritability.Inheritable);
-        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(15));
+        using CancellationTokenSource timeout = new(SdkCapture.Deadline);
         WindowsProcess.StandardHandles handles = new(input.ClientSafePipeHandle.DangerousGetHandle(),
             output.ClientSafePipeHandle.DangerousGetHandle(), error.ClientSafePipeHandle.DangerousGetHandle());
         int released = 0;
@@ -34,16 +34,18 @@ internal static class WindowsCapture
             }
             finally { ReleaseParentCopies(); }
         });
-        Task<string> text = ReadBounded(output, timeout);
-        Task<string> diagnostic = ReadBounded(error, timeout);
+        using StreamReader stdout = new(output, leaveOpen: true), stderr = new(error, leaveOpen: true);
+        Task<string> text = SdkCapture.Read(stdout, timeout, retain: true);
+        Task<string> diagnostic = SdkCapture.Read(stderr, timeout, retain: false);
         try
         {
             int exit = process.GetAwaiter().GetResult();
-            if (timeout.IsCancellationRequested) throw new MhxException(".NET SDK discovery timed out or exceeded its output limit.");
-            if (exit != 0) throw new MhxException(".NET SDK discovery failed.");
             Task.WhenAll(text, diagnostic).GetAwaiter().GetResult();
+            timeout.Token.ThrowIfCancellationRequested();
+            if (exit != 0) throw new MhxException(".NET SDK discovery failed.");
             return text.Result;
         }
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested) { throw new MhxException(SdkCapture.LimitError); }
         finally
         {
             timeout.Cancel();
@@ -51,23 +53,5 @@ internal static class WindowsCapture
             try { Task.WhenAll(text, diagnostic).GetAwaiter().GetResult(); }
             catch (Exception ex) when (ex is OperationCanceledException or IOException) { }
         }
-    }
-
-    private static async Task<string> ReadBounded(Stream stream, CancellationTokenSource timeout)
-    {
-        using StreamReader reader = new(stream, leaveOpen: true);
-        char[] buffer = new char[4096];
-        System.Text.StringBuilder result = new();
-        int read;
-        while ((read = await reader.ReadAsync(buffer, timeout.Token)) != 0)
-        {
-            if (result.Length + read > 1024 * 1024)
-            {
-                timeout.Cancel();
-                return "";
-            }
-            result.Append(buffer, 0, read);
-        }
-        return result.ToString();
     }
 }

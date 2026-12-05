@@ -27,8 +27,10 @@ aliases extend that same contract to other commands.
   signatures, package layout, cache locking, runtime selection, and tool execution.
 - The .NET backend lists installed SDKs and invokes the last compatible SDK
   reported by the host, matching modern `dnx` selection. No ambient `global.json`
-  can downgrade the backend below SDK 11. Discovery is bounded by a timeout;
-  Windows discovery also uses the supervised native execution path and bounded output.
+  can downgrade the backend below SDK 11. Discovery on all platforms caps each
+  output stream at 1,048,576 decoded characters; a single 15-second deadline
+  covers the process and draining both pipes. Stderr is counted and discarded.
+  Windows discovery also uses the supervised native execution path.
 - The execution path has no HTTP client, package downloader, plugin loader,
   dynamic compilation, or telemetry. Explicit release installation/update has a
   separate bounded GitHub client and transactional installation state. New execution backends should produce a

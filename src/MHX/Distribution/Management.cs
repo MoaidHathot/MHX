@@ -7,8 +7,9 @@ internal static class Management
 {
     public static int Update(string[] arguments)
     {
+        if (arguments is ["--status"]) return UpdateStatus.Print(UpdateCommand.Executable());
         if (arguments.Length > 1 || (arguments.Length == 1 && arguments[0] != "--check"))
-            throw new MhxException("Usage: mhx update [--check]", 2);
+            throw new MhxException("Usage: mhx update [--check | --status]", 2);
         return Cancellable(token => UpdateCommand.Run(arguments.Length == 1, token));
     }
 
